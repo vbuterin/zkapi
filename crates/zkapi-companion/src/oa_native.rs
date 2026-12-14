@@ -397,7 +397,7 @@ async fn verified_quote_uncached(config: &AuthConfig) -> Result<Quote, AuthError
     // while the server prepared its answer; backing off for a couple of
     // seconds lets the next round finalize so the retry is served a current
     // quote instead of racing the feed again.
-    const ORACLE_ATTEMPTS: usize = 6;
+    const ORACLE_ATTEMPTS: usize = 12;
     let mut proposed = None;
     for attempt in 0..ORACLE_ATTEMPTS {
         leg("oracle-fetch");
@@ -444,7 +444,11 @@ async fn verified_quote_uncached(config: &AuthConfig) -> Result<Quote, AuthError
             );
             tracing::debug!(%status, body = %body, attempt = attempt + 1, "billing quote: oracle error body");
             if attempt + 1 < ORACLE_ATTEMPTS {
-                tokio::time::sleep(std::time::Duration::from_millis(1500 * (attempt as u64 + 1))).await;
+                tokio::time::sleep(
+                    std::time::Duration::from_millis(2000 * (attempt as u64 + 1))
+                        .min(std::time::Duration::from_secs(10)),
+                )
+                .await;
                 continue;
             }
             return Err(failed("oracle-fetch"));
@@ -457,7 +461,11 @@ async fn verified_quote_uncached(config: &AuthConfig) -> Result<Quote, AuthError
             Err(_) => {
                 tracing::warn!("billing quote: oracle body failed (attempt {})", attempt + 1);
                 if attempt + 1 < ORACLE_ATTEMPTS {
-                    tokio::time::sleep(std::time::Duration::from_millis(1000 * (attempt as u64 + 1))).await;
+                    tokio::time::sleep(
+                        std::time::Duration::from_millis(2000 * (attempt as u64 + 1))
+                            .min(std::time::Duration::from_secs(10)),
+                    )
+                    .await;
                 }
             }
         }
